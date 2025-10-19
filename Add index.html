@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shell Storm Terminal</title>
+<style>
+  body { background: #000; color: #0f0; font-family: monospace; margin:0; }
+  #screen { padding:10px; height:90vh; overflow-y:auto; white-space:pre-wrap; }
+  #input { width:100%; border:none; background:black; color:#0f0; font-family:monospace; font-size:16px; padding:5px; }
+  #input:focus { outline:none; }
+</style>
+</head>
+<body>
+<div id="screen"></div>
+<input type="text" id="input" autofocus placeholder="Type commands here...">
+
+<script>
+// ===== STORAGE =====
+const storageKey = 'shellStorm';
+let state = JSON.parse(localStorage.getItem(storageKey)) || { notes: [], todos: [], history: [], game: {} };
+function save() { localStorage.setItem(storageKey, JSON.stringify(state)); }
+
+// ===== TERMINAL =====
+const screen = document.getElementById('screen');
+const input = document.getElementById('input');
+
+function print(text){ screen.innerText += text + '\n'; screen.scrollTop = screen.scrollHeight; }
+function clearScreen(){ screen.innerText=''; }
+
+// ===== TICTACTOE HELPERS =====
+function printTTT(){ 
+  if(!state.game.ttt) return;
+  const b = state.game.ttt;
+  print(`${b[0]}|${b[1]}|${b[2]}\n-+-+-\n${b[3]}|${b[4]}|${b[5]}\n-+-+-\n${b[6]}|${b[7]}|${b[8]}`);
+}
+function checkTTTWin(){ 
+  const b = state.game.ttt; 
+  const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  for(let w of wins){ 
+    if(b[w[0]]!== ' ' && b[w[0]]===b[w[1]] && b[w[1]]===b[w[2]]){ print(`${b[w[0]]} wins!`); delete state.game.ttt; return; } 
+  } 
+  if(!b.includes(' ')){ print('Draw!'); delete state.game.ttt; } 
+}
+
+// ===== HANGMAN HELPERS =====
+const hangmanWords = ["javascript","terminal","code","sandbox","shell","storm"];
+function hangmanStart(){ 
+  const word = hangmanWords[Math.floor(Math.random()*hangmanWords.length)];
+  state.game.hangman={word:word, display:Array(word.length).fill('_'), attempts:6}; save();
+  print('Hangman started! guess a letter with hangman <letter>');
+  print(state.game.hangman.display.join(' '));
+}
+function hangmanGuess(letter){ 
+  const g = state.game.hangman;
+  if(!g){ print('Start game with hangman start'); return; }
+  let found=false;
+  for(let i=0;i<g.word.length;i++){ if(g.word[i]===letter) { g.display[i]=letter; found=true; } }
+  if(!found) g.attempts--; 
+  print(g.display.join(' ')+` (${g.attempts} attempts left)`);
+  if(!g.display.includes('_')){ print('You win!'); delete state.game.hangman; } 
+  else if(g.attempts<=0){ print(`You lose! Word was ${g.word}`); delete state.game.hangman; }
+  save();
+}
+
+// ===== COMMANDS =====
+const commands = {
+  help(){ print(`Commands: help, echo, calc, note add/list, todo add/list, rps, guess, banner, joke, quote, fortune, clear, ttt start/move <0-8>, hangman start/guess <letter>`); },
+  echo(args){ print(args.join(' ')); },
+  clear(){ clearScreen(); },
+  calc(args){ try{ print(eval(args.join(' '))); }catch(e){print('Invalid calculation');} },
+  note:{
+    add(args){ if(!args.length){print('Usage: note add <text>'); return;} state.notes.push(args.join(' ')); save(); print('Note added'); },
+    list(){ if(!state.notes.length){print('No notes'); return;} state.notes.forEach((n,i)=>print(`${i+1}. ${n}`)); }
+  },
+  todo:{
+    add(args){ if(!args.length){print('Usage: todo add <task>'); return;} state.todos.push({task:args.join(' '),done:false}); save(); print('Task added'); },
+    list(){ if(!state.todos.length){print('No tasks'); return;} state.todos.forEach((t,i)=>print(`${i+1}. [${t.done?'x':' '}] ${t.task}`)); }
+  },
+  rps(args){ 
+    if(!args[0]){print('Usage: rps <rock|paper|scissors>'); return;}
+    const moves=['rock','paper','scissors']; 
+    const comp=moves[Math.floor(Math.random()*3)]; 
+    const user=args[0].toLowerCase(); 
+    if(!moves.includes(user)){print('Choose rock, paper, or scissors'); return;}
+    if(user===comp) print(`Tie! Both chose ${comp}`); 
+    else if((user==='rock'&&comp==='scissors')||(user==='paper'&&comp==='rock')||(user==='scissors'&&comp==='paper')) print(`You win! Computer chose ${comp}`); 
+    else print(`You lose! Computer chose ${comp}`); 
+  },
+  guess(args){
+    if(!state.game.guess){ state.game.guess=Math.floor(Math.random()*100)+1; print('Guess a number 1-100 with guess <num>'); save(); return;}
+    const n=parseInt(args[0]); if(!n){print('Usage: guess <num>'); return;}
+    const g=state.game.guess;
+    if(n<g) print('Too low'); else if(n>g) print('Too high'); else{ print('Correct!'); delete state.game.guess; } save();
+  },
+  banner(){ print('SHELL STORM TERMINAL'); },
+  joke(){ print('Why did the coder quit? Because he didn’t get arrays.'); },
+  quote(){ print('"Stay hungry, stay foolish." — Steve Jobs'); },
+  fortune(){ const f=['You will code something amazing today','Fun is mandatory','Keep practicing']; print(f[Math.floor(Math.random()*f.length)]); },
+  ttt:{
+    start(){ state.game.ttt=Array(9).fill(' '); state.game.tttTurn='X'; print('Tic-Tac-Toe started!'); save(); printTTT(); },
+    move(args){ 
+      if(!state.game.ttt){print('Start game with ttt start'); return;} 
+      const idx=parseInt(args[0]); 
+      if(isNaN(idx)||idx<0||idx>8){print('Index 0-8'); return;} 
+      if(state.game.ttt[idx]!==' '){print('Spot taken'); return;} 
+      state.game.ttt[idx]=state.game.tttTurn; 
+      state.game.tttTurn=state.game.tttTurn==='X'?'O':'X'; 
+      save(); printTTT(); checkTTTWin();
+    }
+  },
+  hangman:{
+    start(){ hangmanStart(); },
+    guess(args){ if(!args[0]){print('Usage: hangman guess <letter>'); return;} hangmanGuess(args[0].toLowerCase()); }
+  }
+};
+
+// ===== INPUT HANDLER =====
+let historyIndex = state.history.length;
+input.addEventListener('keydown', e=>{
+  if(e.key==='Enter'){
+    const raw=input.value.trim(); input.value=''; if(!raw) return;
+    print(`> ${raw}`); state.history.push(raw); historyIndex=state.history.length;
+    const parts = raw.split(' '); const cmd=parts[0]; const args=parts.slice(1);
+    if(commands[cmd]){
+      if(typeof commands[cmd]==='function') commands[cmd](args);
+      else if(args[0] && commands[cmd][args[0]]) commands[cmd][args[0]](args.slice(1));
+      else print('Subcommand required');
+    } else print('Command not found');
+    save();
+  }
+  if(e.key==='ArrowUp'){ historyIndex=Math.max(0, historyIndex-1); input.value=state.history[historyIndex]||''; }
+  if(e.key==='ArrowDown'){ historyIndex=Math.min(state.history.length, historyIndex+1); input.value=state.history[historyIndex]||''; }
+  if(e.key==='Tab'){ e.preventDefault(); autocomplete(); }
+  if(e.ctrlKey && e.key==='l'){ e.preventDefault(); clearScreen(); }
+});
+
+// ===== AUTOCOMPLETE =====
+function autocomplete(){
+  const val=input.value.trim(); const keys=Object.keys(commands); const match=keys.find(k=>k.startsWith(val));
+  if(match) input.value=match;
+}
+
+// ===== WELCOME =====
+print('Welcome to Shell Storm Terminal! Type "help" for commands.');
+</script>
+</body>
+</html>
